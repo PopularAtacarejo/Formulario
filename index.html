@@ -256,6 +256,37 @@
     }
   </style>
 <style>#onlineIndicator[hidden] { display: none !important; }</style>
+
+<style>
+  #modalConsulta #modalContent { max-width: 570px; max-height: min(90dvh, 850px); display: flex; flex-direction: column; border: 1px solid #d9e7df; border-radius: 22px; }
+  #modalConsulta .consulta-header { display:flex; align-items:flex-start; gap:14px; padding:24px; border-bottom:1px solid #e5eee8; }
+  #modalConsulta .consulta-icon { display:grid; place-items:center; flex:none; width:46px; height:46px; border-radius:14px; background:#e5f5eb; color:#06733b; }
+  #modalConsulta .consulta-heading { flex:1; min-width:0; }
+  #modalConsulta .consulta-heading h3 { margin:0; font-size:19px; line-height:1.3; color:#172b21; }
+  #modalConsulta .consulta-heading p { margin:5px 0 0; color:#61766a; font-size:13px; line-height:1.5; }
+  #modalConsulta .consulta-close { display:grid; place-items:center; flex:none; width:36px; height:36px; border:0; border-radius:10px; background:#f2f6f3; color:#52665a; }
+  #modalConsulta .consulta-close:hover { background:#e4eee7; }
+  #modalConsulta .consulta-body { padding:22px 24px 24px; overflow-y:auto; }
+  #modalConsulta .consulta-fields { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  #modalConsulta .consulta-field label { display:block; margin-bottom:7px; color:#2c4034; font-size:13px; font-weight:700; }
+  #modalConsulta .consulta-field input { width:100%; height:46px; border:1px solid #cadbd0; border-radius:10px; background:#f9fbfa; padding:0 13px; color:#1d3024; font-size:14px; }
+  #modalConsulta .consulta-field input:focus { outline:2px solid #65b988; outline-offset:2px; }
+  #modalConsulta .consulta-help { margin:12px 0 16px; color:#687d70; font-size:12px; line-height:1.5; }
+  #modalConsulta .consulta-submit { width:100%; min-height:46px; display:flex; align-items:center; justify-content:center; gap:9px; border:0; border-radius:10px; background:#006a38; color:#fff; font-size:14px; font-weight:700; }
+  #modalConsulta .consulta-submit:hover { background:#00532c; }
+  #modalConsulta .consulta-submit:disabled { opacity:.65; cursor:wait; }
+  #modalConsulta .consulta-results-heading { margin:0 0 10px; color:#243c2e; font-size:14px; font-weight:700; }
+  #modalConsulta #listaCandidaturas { max-height:none; }
+  .dark #modalConsulta #modalContent { background:#1f2937; border-color:#415447; }
+  .dark #modalConsulta .consulta-header { border-color:#374b3e; }
+  .dark #modalConsulta .consulta-heading h3, .dark #modalConsulta .consulta-field label, .dark #modalConsulta .consulta-results-heading { color:#edf7f0; }
+  .dark #modalConsulta .consulta-heading p, .dark #modalConsulta .consulta-help { color:#b1c4b7; }
+  .dark #modalConsulta .consulta-icon { background:#16422c; color:#86efac; }
+  .dark #modalConsulta .consulta-close { background:#34483b; color:#e5f4e9; }
+  .dark #modalConsulta .consulta-field input { background:#111d18; border-color:#496253; color:#f1faf3; }
+  @media(max-width:520px) { #modalConsulta .consulta-fields { grid-template-columns:1fr; } #modalConsulta .consulta-header, #modalConsulta .consulta-body { padding:18px; } }
+</style>
+
 </head>
 <body class="application-shell bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100 min-h-screen flex flex-col transition-colors duration-300">
 
@@ -570,28 +601,21 @@
 
   <div id="modalConsulta" role="dialog" aria-modal="true" aria-labelledby="consulta-titulo" class="fixed inset-0 z-50 hidden bg-gray-900/60 backdrop-blur-sm flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
     <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform scale-95 transition-transform duration-300" id="modalContent">
-      <div class="p-6 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center">
-        <h3 id="consulta-titulo" class="text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2"><i class="fas fa-list-check text-primary"></i> Minhas candidaturas</h3>
-        <button type="button" aria-label="Fechar consulta" id="btnCloseModal" class="text-gray-400 hover:text-red-500 transition-colors"><i class="fas fa-times text-xl"></i></button>
+      <div class="consulta-header">
+        <span class="consulta-icon" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+        <div class="consulta-heading"><h3 id="consulta-titulo">Minhas candidaturas</h3><p>Consulte a etapa atual de cada candidatura enviada.</p></div>
+        <button type="button" aria-label="Fechar consulta" id="btnCloseModal" class="consulta-close"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
-      <div class="p-6">
-        <form id="formConsulta" class="space-y-4">
-          <div>
-            <label for="consultaCpf" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">CPF</label>
-            <input type="text" id="consultaCpf" required placeholder="000.000.000-00" class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-primary outline-none">
+      <div class="consulta-body">
+        <form id="formConsulta">
+          <div class="consulta-fields">
+            <div class="consulta-field"><label for="consultaCpf">CPF</label><input type="text" id="consultaCpf" inputmode="numeric" autocomplete="off" required placeholder="000.000.000-00"></div>
+            <div class="consulta-field"><label for="consultaTelefone">Telefone cadastrado</label><input type="tel" id="consultaTelefone" autocomplete="tel" required placeholder="(00) 00000-0000"></div>
           </div>
-          <div>
-            <label for="consultaTelefone" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Telefone cadastrado</label>
-            <input type="text" id="consultaTelefone" required placeholder="(00) 00000-0000" class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-primary outline-none">
-          </div>
-          <button type="submit" class="w-full bg-primary hover:bg-primaryDark text-white font-bold py-3 px-4 rounded-lg transition-all flex justify-center items-center gap-2 shadow-md">
-            <span id="txtBtnConsulta">Buscar</span>
-            <i class="fas fa-spinner fa-spin hidden" id="loadBtnConsulta"></i>
-          </button>
+          <p class="consulta-help">Informe o CPF e o telefone usados no envio do currículo.</p>
+          <button type="submit" class="consulta-submit"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><span id="txtBtnConsulta">Consultar candidaturas</span><i class="fas fa-spinner fa-spin hidden" id="loadBtnConsulta"></i></button>
         </form>
-        <div id="resultadoConsulta" aria-live="polite" class="mt-6 hidden">
-          <ul id="listaCandidaturas" class="space-y-3 max-h-60 overflow-y-auto pr-2"></ul>
-        </div>
+        <div id="resultadoConsulta" aria-live="polite" class="mt-6 hidden"><p class="consulta-results-heading">Resultado da consulta</p><ul id="listaCandidaturas" class="space-y-3"></ul></div>
       </div>
     </div>
   </div>
@@ -633,6 +657,6 @@
   <div id="a11y-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <script src="https://unpkg.com/imask"></script>
-  <script src="script.js?v=presenca-2027-1"></script>
+  <script src="script.js?v=consulta-layout-2027-2"></script>
 </body>
 </html>

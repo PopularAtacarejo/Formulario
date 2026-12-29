@@ -124,21 +124,27 @@ const btnCloseModal = document.getElementById('btnCloseModal');
 const modalConsulta = document.getElementById('modalConsulta');
 const modalContent = document.getElementById('modalContent');
 const formConsulta = document.getElementById('formConsulta');
+let consultaSequence = 0;
+let consultaCloseTimer;
 
 function toggleModal(show) {
   if (show) {
+    clearTimeout(consultaCloseTimer);
     modalConsulta.classList.remove('hidden');
     setTimeout(() => {
       modalConsulta.classList.remove('opacity-0');
       modalContent.classList.remove('scale-95');
+      inputCpfConsulta.focus();
     }, 10);
   } else {
+    consultaSequence++;
     modalConsulta.classList.add('opacity-0');
     modalContent.classList.add('scale-95');
-    setTimeout(() => {
+    consultaCloseTimer = setTimeout(() => {
       modalConsulta.classList.add('hidden');
       formConsulta.reset();
       document.getElementById('resultadoConsulta').classList.add('hidden');
+      btnOpenModal.focus();
     }, 300);
   }
 }
@@ -146,6 +152,7 @@ function toggleModal(show) {
 btnOpenModal.addEventListener('click', () => toggleModal(true));
 btnCloseModal.addEventListener('click', () => toggleModal(false));
 modalConsulta.addEventListener('click', (e) => { if (e.target === modalConsulta) toggleModal(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modalConsulta.classList.contains('hidden')) toggleModal(false); });
 
 function formatConsultaDate(value, withTime = false) {
   if (!value) return "Data não registrada";
@@ -161,6 +168,7 @@ function formatConsultaDate(value, withTime = false) {
 
 formConsulta.addEventListener('submit', async (e) => {
   e.preventDefault();
+  const sequence = ++consultaSequence;
   const txtBtn = document.getElementById('txtBtnConsulta');
   const loadBtn = document.getElementById('loadBtnConsulta');
   const submitButton = formConsulta.querySelector('button[type="submit"]');
@@ -179,6 +187,7 @@ formConsulta.addEventListener('submit', async (e) => {
       signal: AbortSignal.timeout(15000)
     });
     const result = await response.json();
+    if (sequence !== consultaSequence) return;
     if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Não foi possível consultar sua candidatura.');
     const items = Array.isArray(result.candidaturas) ? result.candidaturas : [];
     items.sort((a, b) => (Date.parse(b.enviado_em) || 0) - (Date.parse(a.enviado_em) || 0));
@@ -201,11 +210,12 @@ formConsulta.addEventListener('submit', async (e) => {
       lista.appendChild(li);
     });
   } catch (error) {
+    if (sequence !== consultaSequence) return;
     lista.textContent = error.message || 'Não foi possível consultar. Tente novamente.';
     console.error(error);
   } finally {
     submitButton.disabled = false;
-    txtBtn.textContent = 'Buscar';
+    txtBtn.textContent = 'Consultar candidaturas';
     loadBtn.classList.add('hidden');
   }
 });
