@@ -71,18 +71,42 @@ themeToggle.addEventListener("click", () => {
 });
 
 // ====== USUÁRIOS ONLINE ======
-function simulateOnlineUsers() {
-  const onlineEl = document.getElementById('onlineCount');
-  let baseUsers = Math.floor(Math.random() * 5) + 8;
-  onlineEl.innerText = baseUsers;
-  setInterval(() => {
-    baseUsers += (Math.floor(Math.random() * 3) - 1);
-    if (baseUsers < 2) baseUsers = 2;
-    if (baseUsers > 45) baseUsers = 45;
-    onlineEl.innerText = baseUsers;
-  }, 8000);
+const onlineIndicator = document.getElementById('onlineIndicator');
+const onlineEl = document.getElementById('onlineCount');
+const presenceBytes = new Uint8Array(16);
+let presenceId = '';
+let presenceInFlight = false;
+if (window.crypto?.getRandomValues) {
+  window.crypto.getRandomValues(presenceBytes);
+  presenceId = Array.from(presenceBytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
-simulateOnlineUsers();
+
+async function updateOnlinePresence() {
+  if (!presenceId || document.hidden || presenceInFlight) return;
+  presenceInFlight = true;
+  try {
+    if (!API_BASE) await resolveApiBase();
+    const response = await fetch(`${API_BASE}/api/presenca`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify({ session_id: presenceId }), signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error('Contagem indisponível');
+    const data = await response.json();
+    if (!Number.isInteger(data.online) || data.online < 1) throw new Error('Resposta inválida');
+    onlineEl.textContent = String(data.online);
+    onlineIndicator.hidden = false;
+  } catch (_) {
+    onlineIndicator.hidden = true;
+    API_BASE = '';
+  } finally {
+    presenceInFlight = false;
+  }
+}
+updateOnlinePresence();
+setInterval(updateOnlinePresence, 30000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateOnlinePresence();
+});
 
 // ====== MÁSCARAS (IMASK) ======
 const cpfMask = IMask(cpf, { mask: "000.000.000-00", lazy: false });
@@ -123,116 +147,65 @@ btnOpenModal.addEventListener('click', () => toggleModal(true));
 btnCloseModal.addEventListener('click', () => toggleModal(false));
 modalConsulta.addEventListener('click', (e) => { if (e.target === modalConsulta) toggleModal(false); });
 
+function formatConsultaDate(value, withTime = false) {
+  if (!value) return "Data não registrada";
+  // Older server timestamps without a timezone were recorded in UTC.
+  const raw = String(value);
+  const normalized = /^\d{4}-\d{2}-\d{2}T.*(?<!Z)(?<![+-]\d{2}:\d{2})$/.test(raw) ? `${raw}Z` : raw;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return "Data não registrada";
+  return date.toLocaleString("pt-BR", withTime
+    ? { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }
+    : { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
 formConsulta.addEventListener('submit', async (e) => {
   e.preventDefault();
   const txtBtn = document.getElementById('txtBtnConsulta');
   const loadBtn = document.getElementById('loadBtnConsulta');
-  const listaCandidaturas = document.getElementById('listaCandidaturas');
-  const resultadoArea = document.getElementById('resultadoConsulta');
-  
-  txtBtn.textContent = "Buscando...";
+  const submitButton = formConsulta.querySelector('button[type="submit"]');
+  const lista = document.getElementById('listaCandidaturas');
+  const resultado = document.getElementById('resultadoConsulta');
+  submitButton.disabled = true;
+  txtBtn.textContent = "Consultando...";
   loadBtn.classList.remove('hidden');
-
+  resultado.classList.remove('hidden');
+  lista.innerHTML = '<li class="text-sm text-gray-500">Consultando suas candidaturas...</li>';
   try {
     await resolveApiBase();
     const response = await fetch(`${API_BASE}/api/consultar`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
       body: JSON.stringify({ cpf: inputCpfConsulta.value, telefone: inputTelConsulta.value }),
       signal: AbortSignal.timeout(15000)
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || "Nao foi possivel consultar sua candidatura.");
-    const candidaturasUsuario = result.candidaturas || [];
-
-    listaCandidaturas.innerHTML = '';
-    
-    if (candidaturasUsuario.length > 0) {
-      
-      // Ordenar da candidatura mais recente para a mais antiga
-      candidaturasUsuario.sort((a, b) => new Date(b.enviado_em) - new Date(a.enviado_em));
-
-      candidaturasUsuario.forEach(item => {
-        const li = document.createElement('li');
-        li.className = "p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm hover:shadow-md transition-shadow flex flex-col";
-        
-        // Pega as chaves reais do seu JSON
-        const status = item.status || "Novo";
-        const vagaNome = item.vaga || "Vaga não especificada";
-        
-        // Tratamento da Data e Regra de 90 Dias
-        let dataInscricaoFormatada = "Data não informada";
-        let diasRestantes = 0;
-        let habilitadoNovaInscricao = true;
-
-        if (item.enviado_em) {
-          const dataEnvio = new Date(item.enviado_em);
-          if (!isNaN(dataEnvio)) {
-            // Formata para DD/MM/AAAA
-            dataInscricaoFormatada = dataEnvio.toLocaleDateString('pt-BR');
-            
-            // Zerar as horas para contar os dias exatos
-            const hoje = new Date();
-            hoje.setHours(0,0,0,0);
-            dataEnvio.setHours(0,0,0,0);
-            
-            // Diferença em milissegundos convertida para dias
-            const diferencaTempo = hoje.getTime() - dataEnvio.getTime();
-            const diasPassados = Math.floor(diferencaTempo / (1000 * 60 * 60 * 24));
-            
-            diasRestantes = 90 - diasPassados;
-            if (diasRestantes > 0) {
-              habilitadoNovaInscricao = false;
-            }
-          }
-        }
-        
-        // Estilo dinâmico das Badges
-        let badgeColor = "bg-gray-100 text-gray-800 border-gray-200"; 
-        const statusLower = status.toLowerCase();
-
-        if (statusLower === "novo" || statusLower === "não aprovado") {
-          badgeColor = "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800/50";
-        } else if (statusLower === "em análise") {
-          badgeColor = "bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-400 dark:border-yellow-800/50";
-        } else if (statusLower === "aprovado" || statusLower === "contratado") {
-          badgeColor = "bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800/50";
-        }
-
-        // Aviso de 90 dias
-        let avisoDias = '';
-        if (!habilitadoNovaInscricao) {
-          avisoDias = `
-            <div class="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 flex items-center gap-2 text-xs font-semibold text-orange-600 dark:text-orange-400">
-               <i class="fas fa-clock animate-pulse"></i> Nova candidatura liberada em: ${diasRestantes} dias
-            </div>`;
-        } else {
-          avisoDias = `
-            <div class="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 flex items-center gap-2 text-xs font-semibold text-green-600 dark:text-green-400">
-               <i class="fas fa-check-circle"></i> Disponível para nova candidatura
-            </div>`;
-        }
-
-        li.innerHTML = `
-          <div class="flex justify-between items-start w-full">
-            <div>
-              <p class="font-bold text-gray-800 dark:text-white text-[15px] uppercase">${escapeHtml(vagaNome)}</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-medium"><i class="far fa-calendar-alt mr-1"></i> Aplicado em: ${dataInscricaoFormatada}</p>
-            </div>
-            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${badgeColor}">${escapeHtml(status)}</span>
-          </div>
-          ${avisoDias}
-        `;
-        listaCandidaturas.appendChild(li);
-      });
-    } else {
-      listaCandidaturas.innerHTML = `<p class="text-sm text-gray-500 text-center py-4">Nenhuma candidatura encontrada para os dados informados.</p>`;
+    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Não foi possível consultar sua candidatura.');
+    const items = Array.isArray(result.candidaturas) ? result.candidaturas : [];
+    items.sort((a, b) => (Date.parse(b.enviado_em) || 0) - (Date.parse(a.enviado_em) || 0));
+    lista.innerHTML = '';
+    if (!items.length) {
+      lista.innerHTML = '<li class="text-sm text-gray-500 dark:text-gray-400 py-3">Nenhuma candidatura encontrada com esses dados. Confira o CPF e o telefone usados no cadastro.</li>';
+      return;
     }
-    resultadoArea.classList.remove('hidden');
+    items.forEach(item => {
+      const status = String(item.status || '').trim();
+      const statusKey = status.toLocaleLowerCase('pt-BR');
+      let badge = 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-700 dark:text-gray-200';
+      if (['aprovado', 'contratado'].includes(statusKey)) badge = 'bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300';
+      else if (['reprovado', 'não aprovado'].includes(statusKey)) badge = 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300';
+      else if (['em análise', 'entrevista', 'visualizada'].includes(statusKey)) badge = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300';
+      const changed = item.status_alterado_em ? `Atualizado em ${formatConsultaDate(item.status_alterado_em, true)}` : 'Data da mudança não registrada';
+      const li = document.createElement('li');
+      li.className = 'p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm';
+      li.innerHTML = `<div class="flex flex-wrap justify-between items-start gap-3"><div class="min-w-0"><p class="text-xs text-gray-500 dark:text-gray-400">Vaga</p><p class="font-bold text-gray-900 dark:text-white break-words">${escapeHtml(item.vaga || 'Vaga não informada')}</p></div><span class="text-xs font-bold px-3 py-1 rounded-full border ${badge}">${escapeHtml(status || 'Status não informado')}</span></div><div class="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1 text-xs text-gray-500 dark:text-gray-400"><p>Inscrição: ${escapeHtml(formatConsultaDate(item.enviado_em))}</p><p>${escapeHtml(changed)}</p></div>`;
+      lista.appendChild(li);
+    });
   } catch (error) {
-    alert("Erro ao consultar candidaturas. Verifique sua conexão ou tente mais tarde.");
+    lista.textContent = error.message || 'Não foi possível consultar. Tente novamente.';
     console.error(error);
   } finally {
-    txtBtn.textContent = "Buscar";
+    submitButton.disabled = false;
+    txtBtn.textContent = 'Buscar';
     loadBtn.classList.add('hidden');
   }
 });
